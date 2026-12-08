@@ -45,6 +45,18 @@ Comandos:
 - **`/dalmow-skills:brag-final [AAAA-XS]`** — gera o brag final do ciclo.
 - **`.mcp.json`** — MCP do GitHub.
 
+### Revisão de PR em rodadas
+
+A skill `review-pr-loop` usa `core:review-pr` para revisar a PR e salvar cada relatório em Markdown local. Passe a URL ou o número da PR, ou use `PR local do workspace` para buscar a PR aberta da branch atual.
+
+```text
+/dalmow-skills:review-pr-loop PR local do workspace --3ry
+```
+
+`--3ry` permite até três ciclos automáticos para achados vermelhos e amarelos. Ao fim de cada ciclo, a skill valida e envia as correções e revisa a PR no novo commit. Após o terceiro push, ela gera o quarto relatório e pede sua decisão antes de corrigir mais achados.
+
+Use `R` para vermelho, `Y` para amarelo e `G` para verde, em maiúsculas ou minúsculas. O padrão é de três ciclos automáticos para vermelho. `--5` altera só o limite, `--yg` altera só as cores e `--0` pede sua decisão logo após a primeira revisão.
+
 ## Pré-requisitos
 
 Só o GitHub precisa de env (usado nas compilações):
