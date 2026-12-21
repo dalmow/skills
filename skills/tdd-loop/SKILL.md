@@ -1,90 +1,124 @@
 ---
 name: tdd-loop
-description: Fluxo autônomo para executar issues do Linear do início até a PR aberta.
+description: Executa issues do Linear do início até a PR aberta, em loop autônomo de TDD, verificação e revisão com critérios de parada. Use quando o usuário pedir para implementar uma ou mais issues.
 ---
 
-# Execução de issues: TDD → Review → Correção (loop) → PR
+# tdd-loop
 
-Fluxo autônomo para executar issues do Linear do início até a PR aberta.
+Loop: **contrato → implementar → verificar → revisar → corrigir**, até cumprir a condição
+de saída ou bater um limite.
 
-## Princípio de autonomia
+Usa as skills `tdd` e `revisar-codigo` deste plugin.
 
-- Em caso de **dúvida sobre a implementação** (abordagem, estrutura, nomes, bibliotecas, regra não clara), **pode questionar o usuário**. Antes, tente inferir a resposta da issue, do código e das convenções do projeto; pergunte só quando a dúvida restar.
-- Quando decidir sozinho, siga os padrões do repositório e registre as decisões relevantes na descrição da PR.
-- Correções apontadas pela revisão são aplicadas **sem pedir confirmação**.
-- A PR é aberta **sem pedir confirmação**.
+## Autonomia
+
+- Antes de perguntar, tente responder pela issue, pelo código e pelas convenções. Pergunte
+  quando a dúvida restar.
+- Decisões tomadas sozinho seguem o padrão do repositório e vão para a descrição da PR.
+- Correções da revisão e abertura da PR não pedem confirmação.
 
 ## Orquestração (agente principal)
 
-Para **cada issue** solicitada pelo usuário:
+Para cada issue:
 
-1. Busque a issue no Linear (título, descrição, critérios de aceite, `gitBranchName`).
-2. Crie uma **worktree separada** para a issue, a partir da branch principal atualizada, usando o nome de branch sugerido pelo Linear (ou `<ID-da-issue>-<slug-do-titulo>`).
-3. Dispare **um sub-agente de implementação por issue**, dentro dessa worktree, passando: ID da issue, conteúdo completo da issue, caminho da worktree e estas instruções (seção "Sub-agente de implementação").
-4. Issues diferentes podem rodar em paralelo, cada uma em sua worktree e seu sub-agente.
-5. Ao final, reporte ao usuário, por issue: link da PR, número de ciclos de revisão e eventuais pontos **red** e **yellow** pendentes (só existem se o loop parou com esses pontos restantes).
+1. Leia no Linear título, descrição, critérios de aceite, dependências e `gitBranchName`.
+2. Crie uma worktree a partir da branch principal atualizada, com o `gitBranchName` ou
+   `<ID>-<slug>`.
+3. Dispare um sub-agente de implementação nessa worktree, com o conteúdo da issue e estas
+   instruções.
+4. Issues independentes rodam em paralelo. Se uma depende de outra, comece só depois que a
+   dependência terminar, partindo da branch dela e usando essa branch como base da PR.
+   Dependência que terminou bloqueada ou com red bloqueia as que vêm depois.
+5. No fim, reporte por issue: link da PR, ciclos e pendências.
 
-## Sub-agente de implementação (um por issue)
+Se um sub-agente não puder disparar outro, o principal dispara os revisores e devolve o
+relatório para um novo sub-agente de implementação.
 
-Trabalhe **somente dentro da worktree da issue**.
+## 1. Contrato
 
-### 1. Implementação inicial
+Antes de codar, mova a issue para **Em progresso** e crie `.loop/<ID>.md` na worktree. Crie
+também `.loop/.gitignore` com `*`, para o estado nunca ser commitado.
 
-1. Mova a issue no Linear para **Em progresso** (In Progress).
-2. Implemente usando a skill **`/mattpocock-skills:tdd`** (red → green → refactor), cobrindo os critérios de aceite da issue.
-3. Rode toda a suíte de testes, lint e typecheck do projeto. Tudo deve passar.
-4. Faça um **commit local** (mensagem clara referenciando o ID da issue, ex.: `feat(ABC-123): ...`).
+```markdown
+# <ID>: <título>
+Base: <branch>
+Checks: <comandos de teste, lint, typecheck e build>
+Ciclo: 0
 
-### 2. Revisão
+## Critérios de aceite
+- [ ] C1: <critério> → prova: <teste ou verificação> (seam: <onde>)
 
-1. Mova a issue no Linear para **Em revisão** (In Review).
-2. Dispare um **sub-agente de revisão** que use a skill **`/mattpocock-skills:code-review`** sobre o diff da branch em relação à branch base.
-3. O revisor deve devolver um relatório com cada ponto classificado como **red** (crítico), **yellow** (importante) ou **green** (ok / sugestão / nit não crítico).
+## Achados
+| ID | cor | status | ciclos tentados | resumo |
 
-### 3. Loop de correção
+## Red + yellow abertos por revisão
+```
 
-Um **ciclo** é uma rodada de correção seguida de nova revisão. A revisão inicial (seção 2) não conta como ciclo.
+- Descubra os checks no próprio repositório (README, manifestos, CI). Rode-os antes de
+  mudar qualquer coisa e anote o que já falhava. Essas falhas não contam contra a issue,
+  mas vão para a PR.
+- Se um critério não for verificável, ou a issue não tiver critérios, pergunte. Sem
+  resposta, escreva a interpretação no contrato e na PR.
 
-Enquanto o relatório contiver **red** ou **yellow**, e o limite de ciclos não tiver sido atingido:
+Atualize o arquivo a cada passo. Se o trabalho for retomado, comece por ele.
 
-1. **Não** mova a issue de volta para Em progresso. Ela **permanece em Em revisão** no Linear.
-2. Corrija **todos** os pontos **red** e **yellow**, que têm prioridade, sem pedir confirmação para aplicar as correções, usando novamente **`/mattpocock-skills:tdd`** (quando a correção envolver comportamento, escreva primeiro o teste que expõe o problema). Pontos **green** podem ser corrigidos junto, mas não justificam ciclo próprio. Se houver dúvida sobre como implementar uma correção, pode questionar o usuário.
-3. Rode testes, lint e typecheck. Tudo deve passar.
-4. Faça um **commit local** das correções (ex.: `fix(ABC-123): ajustes da revisão #N`).
-5. Dispare um **novo sub-agente de revisão** com `/mattpocock-skills:code-review` sobre o diff completo da branch.
-6. Repita.
+## 2. Implementar
 
-**Condição de saída:** o relatório de revisão não contém mais **red** nem **yellow** (restam no máximo **green**). Green remanescentes não bloqueiam a PR; siga para a PR.
+Siga a skill `tdd`, um critério por vez. Atualize a documentação afetada.
 
-**Limite de ciclos:**
-- No máximo **3 ciclos**. Se, após o 3º ciclo, ainda restarem **red** ou **yellow**, o loop expande para no máximo **5 ciclos no total**. Nunca passe de 5 ciclos.
-- Pare antes do limite se o mesmo ponto **red** ou **yellow** reaparecer em 2 ciclos seguidos sem progresso.
-- Ao parar com **red** ou **yellow** remanescentes (limite atingido ou sem progresso), siga para a PR e liste esses pontos, com a cor de cada um, na descrição da PR. Em caso de impasse sobre a implementação, pode questionar o usuário.
+## 3. Verificar
 
-### 4. Pull Request
+Rode todos os checks. No máximo **3 tentativas** de correção por rodada.
 
-1. Faça push da branch.
-2. Abra a PR **sem perguntar**, com:
-   - Título: `[ID-da-issue] Título da issue`
-   - Descrição: resumo do que foi feito, link da issue no Linear, como testar, decisões técnicas tomadas, número de ciclos de revisão e pontos **red** e **yellow** pendentes (se houver).
-3. **Não altere** o status da issue no Linear ao abrir a PR (ela continua em Em revisão).
-4. Retorne ao agente principal: link da PR, ciclos executados e pontos **red** e **yellow** pendentes (se houver).
+Para ficar verde, **nunca** apague ou pule teste, afrouxe asserção, silencie lint ou tipo,
+nem mude a configuração dos checks.
 
-## Resumo das transições no Linear
+Passou (fora as falhas que já existiam): faça commit local (`feat(<ID>): ...`, ou `fix(<ID>): revisão #N`) e marque os
+critérios comprovados. Não passou: vá para **Saída bloqueada**.
 
-| Evento | Status no Linear |
-|---|---|
-| Implementação iniciada | Em progresso |
-| Revisão iniciada | Em revisão |
-| Revisão encontrou pontos / correções em andamento | Mantém Em revisão (nunca volta) |
-| PR aberta | Nenhuma alteração |
+## 4. Revisar
 
-## Regras de commit
+Mova a issue para **Em revisão** (ela não volta mais para Em progresso).
 
-- Sempre um commit local após **cada** rodada de implementação (inicial e cada correção).
-- Nunca faça commit com testes, lint ou typecheck falhando.
-- Push apenas no momento de abrir a PR.
+Dispare um sub-agente **novo** com a skill `revisar-codigo`, passando só a base, a issue, o
+contrato e os achados anteriores. Não passe a sua explicação do que fez. Registre os
+achados e o total de red + yellow abertos.
 
-## Observação sobre sub-agentes aninhados
+## 5. Decidir
 
-Se o ambiente não permitir que o sub-agente de implementação dispare outro sub-agente, o agente principal assume essa função: o sub-agente de implementação devolve o controle após o commit, o agente principal dispara o sub-agente de revisão na mesma worktree e repassa o relatório para um novo sub-agente de implementação, mantendo o mesmo ciclo descrito acima.
+Nesta ordem:
+
+1. Sem red nem yellow e todos os critérios comprovados → **PR**.
+2. Um mesmo achado continua aberto depois de 2 correções → **PR** com pendências.
+3. Já houve 5 ciclos → **PR** com pendências.
+4. Já houve 3 ou mais ciclos e o total de red + yellow não caiu em relação à revisão
+   anterior → **PR** com pendências.
+5. Senão, novo ciclo: corrija todos os red e yellow com `tdd` (comportamento errado ganha
+   primeiro um teste que falha), volte ao passo 3 e depois ao 4.
+
+Um critério sem prova conta como red. Um ciclo é uma correção seguida de revisão; a revisão
+inicial não conta. Green não abre ciclo.
+
+Se um achado estiver errado, registre como `contestado` com a evidência e passe ao próximo
+revisor. Se ele concordar, sai da conta.
+
+## 6. PR
+
+Push da branch e abra a PR:
+
+- **Pronta para review** se o loop terminou limpo ou só com yellow.
+- **Draft** se restou red ou critério sem prova.
+
+Título `[<ID>] <título>`. Descrição: resumo, link da issue, critérios com as provas, como
+testar, decisões, ciclos, pendências por cor e falhas que já existiam.
+
+Se o mesmo tipo de problema apareceu mais de uma vez, inclua uma **sugestão de regra** para
+as instruções do projeto (`CLAUDE.md` ou `AGENTS.md`). Só sugira, não edite.
+
+Não altere o status da issue ao abrir a PR.
+
+## Saída bloqueada
+
+Se os checks não passam, ou falta acesso, ferramenta ou decisão que só o usuário pode dar:
+não faça commit quebrado nem abra PR. Mantenha a worktree, anote o bloqueio no contrato e
+reporte o que falhou, o que foi tentado e o que você precisa.
