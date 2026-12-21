@@ -45,6 +45,19 @@ Comandos:
 - **`/dalmow-skills:brag-final [AAAA-XS]`** — gera o brag final do ciclo.
 - **`.mcp.json`** — MCP do GitHub.
 
+### Implementação em loop (TDD)
+
+- **`tdd-loop`**: executa issues do Linear até a PR, com contrato de critérios, checks,
+  revisão em ciclos e limites de parada. O estado fica em `.loop/` na worktree, fora do git.
+- **`tdd`**: ciclo red → green → refactor, em qualquer stack.
+- **`revisar-codigo`**: revisão por spec e por código, com achados red, yellow e green.
+
+```text
+/dalmow-skills:tdd-loop ABC-123
+```
+
+Essas três não dependem de outro plugin. Créditos em `THIRD_PARTY_NOTICES.md`.
+
 ### Revisão de PR em rodadas
 
 A skill `review-pr-loop` usa `core:review-pr` para revisar a PR e salvar cada relatório em Markdown local. Passe a URL ou o número da PR, ou use `PR local do workspace` para buscar a PR aberta da branch atual.
